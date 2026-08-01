@@ -1,10 +1,8 @@
 export const animePlatforms = [
   "Netflix",
-  "巴哈姆特動畫瘋",
-  "Disney+",
   "Prime Video",
-  "Crunchyroll",
   "YouTube",
+  "Disney+",
   "其他",
 ];
 
@@ -13,11 +11,9 @@ export const moviePlatforms = [
   "Netflix",
   "Disney+",
   "Prime Video",
-  "Apple TV+",
+  "HBO GO",
   "MyVideo",
-  "Hami Video",
-  "Catchplay+",
-  "DVD／Blu-ray",
+  "TV",
   "其他",
 ];
 
@@ -26,9 +22,8 @@ export const dramaPlatforms = [
   "Disney+",
   "Prime Video",
   "MyVideo",
-  "Hami Video",
   "愛奇藝",
   "LINE TV",
-  "Viu",
+  "HBO GO",
   "其他",
 ];
