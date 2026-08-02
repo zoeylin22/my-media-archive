@@ -15,6 +15,29 @@ import PersonDetail from "./pages/PersonDetail";
 import Statistics from "./pages/Statistics";
 import Settings from "./pages/Settings";
 import { buildPeople, findPersonByName } from "./utils/people";
+import { useAuth } from "./auth/AuthContext";
+import Login from "./pages/Login";
+import makeCrud from "./utils/makeCrud";
+import {
+  getAnimeList,
+  addAnime,
+  updateAnime,
+  deleteAnime,
+} from "./services/animeService";
+import {
+  getMovieList,
+  addMovie,
+  updateMovie,
+  deleteMovie,
+} from "./services/movieService";
+import {
+  getSeriesList,
+  addSeries,
+  updateSeries,
+  deleteSeries,
+} from "./services/seriesService";
+
+
 
 const ANIME_KEY = "my-media-archive-anime";
 const MOVIE_KEY = "my-media-archive-movie";
@@ -74,26 +97,11 @@ function normalizeSeries(series) {
   };
 }
 
-function loadList(key, normalize) {
-  try {
-    const value = JSON.parse(localStorage.getItem(key) ?? "[]");
-    return Array.isArray(value) ? value.map(normalize) : [];
-  } catch {
-    return [];
-  }
-}
-
 function App() {
   const [page, setPage] = useState("home");
-  const [animeList, setAnimeList] = useState(() =>
-    loadList(ANIME_KEY, normalizeAnime),
-  );
-  const [movieList, setMovieList] = useState(() =>
-    loadList(MOVIE_KEY, normalizeMovie),
-  );
-  const [seriesList, setSeriesList] = useState(() =>
-    loadList(SERIES_KEY, normalizeSeries),
-  );
+  const [animeList, setAnimeList] = useState([]);
+  const [movieList, setMovieList] = useState([]);
+  const [seriesList, setSeriesList] = useState([]);
   const [searchText, setSearchText] = useState("");
   const [selectedAnimeId, setSelectedAnimeId] = useState(null);
   const [editingAnimeId, setEditingAnimeId] = useState(null);
@@ -103,11 +111,67 @@ function App() {
   const [editingSeriesId, setEditingSeriesId] = useState(null);
   const [selectedPersonName, setSelectedPersonName] = useState(null);
   const [returnPage, setReturnPage] = useState("people");
+  const { user, loading, signOut } = useAuth();
 
   const people = useMemo(
     () => buildPeople(animeList, movieList, seriesList),
     [animeList, movieList, seriesList],
   );
+
+  useEffect(() => {
+    if (!user) return;
+
+    async function loadAnime() {
+      try {
+        const data = await getAnimeList(user.id);
+
+        setAnimeList(data.map(normalizeAnime));
+      } catch (error) {
+        console.error(error);
+      }
+    }
+
+    loadAnime();
+  }, [user]);
+
+  useEffect(() => {
+    if (!user) return;
+
+    async function loadMovie() {
+      try {
+        const data = await getMovieList(user.id);
+        setMovieList(data.map(normalizeMovie));
+      } catch (error) {
+        console.error(error);
+      }
+    }
+
+    loadMovie();
+  }, [user]);
+
+  useEffect(() => {
+    if (!user) return;
+
+    async function loadSeries() {
+      try {
+        const data = await getSeriesList(user.id);
+
+        setSeriesList(data.map(normalizeSeries));
+      } catch (error) {
+        console.error(error);
+      }
+    }
+
+    loadSeries();
+  }, [user]);
+
+  if (loading) {
+    return <div>Loading...</div>;
+  }
+
+  if (!user) {
+    return <Login />;
+  }
 
   const selectedAnime =
     animeList.find((item) => item.id === selectedAnimeId) ?? null;
@@ -123,88 +187,18 @@ function App() {
     seriesList.find((item) => item.id === editingSeriesId) ?? null;
   const selectedPerson = findPersonByName(people, selectedPersonName);
 
-  useEffect(() => {
-    try {
-      localStorage.setItem(ANIME_KEY, JSON.stringify(animeList));
-    } catch {}
-  }, [animeList]);
-
-  useEffect(() => {
-    try {
-      localStorage.setItem(MOVIE_KEY, JSON.stringify(movieList));
-    } catch {}
-  }, [movieList]);
-
-  useEffect(() => {
-    try {
-      localStorage.setItem(SERIES_KEY, JSON.stringify(seriesList));
-    } catch {}
-  }, [seriesList]);
-
-  function makeCrud({
-    list,
-    setList,
-    normalize,
-    listPage,
-    detailPage,
-    setSelected,
-    setEditing,
-  }) {
-    return {
-      add(item) {
-        const duplicate = list.some(
-          (current) =>
-            normalizeTitle(current.title) === normalizeTitle(item.title),
-        );
-
-        if (duplicate) {
-          return { success: false, message: "這部作品已經收藏過了" };
-        }
-
-        const value = normalize({ ...item, id: createId() });
-        setList((current) => [...current, value]);
-        setEditing(null);
-        setPage(listPage);
-        return { success: true };
-      },
-
-      update(id, item) {
-        const duplicate = list.some(
-          (current) =>
-            current.id !== id &&
-            normalizeTitle(current.title) === normalizeTitle(item.title),
-        );
-
-        if (duplicate) {
-          return { success: false, message: "這部作品已經收藏過了" };
-        }
-
-        setList((current) =>
-          current.map((entry) =>
-            entry.id === id ? normalize({ ...item, id }) : entry,
-          ),
-        );
-        setSelected(id);
-        setEditing(null);
-        setPage(detailPage);
-        return { success: true };
-      },
-
-      delete(id) {
-        setList((current) => current.filter((entry) => entry.id !== id));
-        setSelected(null);
-        setEditing(null);
-        setPage(listPage);
-      },
-    };
-  }
-
   const animeCrud = makeCrud({
     list: animeList,
     setList: setAnimeList,
     normalize: normalizeAnime,
+
+    addRemote: (item) => addAnime(user.id, item),
+    updateRemote: (item) => updateAnime(user.id, item),
+    deleteRemote: (id) => deleteAnime(user.id, id),
+
     listPage: "anime",
     detailPage: "animeDetail",
+    setPage,
     setSelected: setSelectedAnimeId,
     setEditing: setEditingAnimeId,
   });
@@ -213,8 +207,14 @@ function App() {
     list: movieList,
     setList: setMovieList,
     normalize: normalizeMovie,
+
+    addRemote: (item) => addMovie(user.id, item),
+    updateRemote: (item) => updateMovie(user.id, item),
+    deleteRemote: (id) => deleteMovie(user.id, id),
+
     listPage: "movie",
     detailPage: "movieDetail",
+    setPage,
     setSelected: setSelectedMovieId,
     setEditing: setEditingMovieId,
   });
@@ -223,8 +223,14 @@ function App() {
     list: seriesList,
     setList: setSeriesList,
     normalize: normalizeSeries,
+
+    addRemote: (item) => addSeries(user.id, item),
+    updateRemote: (item) => updateSeries(user.id, item),
+    deleteRemote: (id) => deleteSeries(user.id, id),
+
     listPage: "series",
     detailPage: "seriesDetail",
+    setPage,
     setSelected: setSelectedSeriesId,
     setEditing: setEditingSeriesId,
   });
@@ -256,44 +262,44 @@ function App() {
   };
 
   function importBackup(data) {
-  setAnimeList(
-    Array.isArray(data.anime)
-      ? data.anime.map(normalizeAnime)
-      : [],
-  );
+    setAnimeList(
+      Array.isArray(data.anime)
+        ? data.anime.map(normalizeAnime)
+        : [],
+    );
 
-  setMovieList(
-    Array.isArray(data.movie)
-      ? data.movie.map(normalizeMovie)
-      : [],
-  );
+    setMovieList(
+      Array.isArray(data.movie)
+        ? data.movie.map(normalizeMovie)
+        : [],
+    );
 
-  setSeriesList(
-    Array.isArray(data.series)
-      ? data.series.map(normalizeSeries)
-      : [],
-  );
+    setSeriesList(
+      Array.isArray(data.series)
+        ? data.series.map(normalizeSeries)
+        : [],
+    );
 
-  setPage("home");
-}
+    setPage("home");
+  }
 
-function clearAllData() {
-  setAnimeList([]);
-  setMovieList([]);
-  setSeriesList([]);
+  function clearAllData() {
+    setAnimeList([]);
+    setMovieList([]);
+    setSeriesList([]);
 
-  setSelectedAnimeId(null);
-  setSelectedMovieId(null);
-  setSelectedSeriesId(null);
+    setSelectedAnimeId(null);
+    setSelectedMovieId(null);
+    setSelectedSeriesId(null);
 
-  setEditingAnimeId(null);
-  setEditingMovieId(null);
-  setEditingSeriesId(null);
+    setEditingAnimeId(null);
+    setEditingMovieId(null);
+    setEditingSeriesId(null);
 
-  setSelectedPersonName(null);
+    setSelectedPersonName(null);
 
-  setPage("home");
-}
+    setPage("home");
+  }
 
   if (page === "home") {
     return (
@@ -369,11 +375,11 @@ function clearAllData() {
   if (page === "movieForm") {
     return (
       <MovieForm
-  addMovie={movieCrud.add}
-  updateMovie={movieCrud.update}
-  editMovie={editingMovie}
-  goBack={() => setPage(editingMovie ? "movieDetail" : "movie")}
-/>
+        addMovie={movieCrud.add}
+        updateMovie={movieCrud.update}
+        editMovie={editingMovie}
+        goBack={() => setPage(editingMovie ? "movieDetail" : "movie")}
+      />
     );
   }
 
@@ -456,34 +462,34 @@ function clearAllData() {
   }
 
   if (page === "statistics") {
-  return (
-    <Statistics
-      animeList={animeList}
-      movieList={movieList}
-      seriesList={seriesList}
-      people={people}
-      goHome={() => setPage("home")}
-    />
-  );
-}
+    return (
+      <Statistics
+        animeList={animeList}
+        movieList={movieList}
+        seriesList={seriesList}
+        people={people}
+        goHome={() => setPage("home")}
+      />
+    );
+  }
 
-if (page === "settings") {
-  return (
-    <Settings
-      animeList={animeList}
-      movieList={movieList}
-      seriesList={seriesList}
-      goHome={() => setPage("home")}
-      importBackup={importBackup}
-      clearAllData={clearAllData}
-    />
-  );
-}
+  if (page === "settings") {
+    return (
+      <Settings
+        animeList={animeList}
+        movieList={movieList}
+        seriesList={seriesList}
+        goHome={() => setPage("home")}
+        importBackup={importBackup}
+        clearAllData={clearAllData}
+      />
+    );
+  }
 
   return (
-  <>
-  </>
-);
+    <>
+    </>
+  );
 }
 
 export default App;
